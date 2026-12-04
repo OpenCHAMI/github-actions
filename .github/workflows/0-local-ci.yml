@@ -15,6 +15,18 @@ permissions:
   contents: read   # baseline for checkout
 
 jobs:
+  test-pr-registry-cleanup:
+    runs-on: ubuntu-slim
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Test PR registry cleanup
+        run: bash tests/test-pr-registry-cleanup.sh
+
   lint:
     uses: $/.github/workflows/lint-ci.yml
     permissions:
