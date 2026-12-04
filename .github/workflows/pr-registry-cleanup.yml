@@ -77,16 +77,16 @@ jobs:
           set -euo pipefail
           # Nested package names (tools/foo) need their slash encoded.
           encoded=$(jq -rn --arg name "$PACKAGE" '$name | @uri')
-          # A version is ours when one of its tags is the base tag itself or the
-          # base tag plus a separated qualifier (pr-12, pr-12-arm64,
-          # pr-12-dirty-abc123). Requiring the separator keeps a cleanup of
-          # pr-12 away from pr-123.
+          # Deleting a version removes every tag, so require nonempty tags all
+          # belonging to this PR: the base tag or a separated qualifier
+          # (pr-12, pr-12-arm64, pr-12.dirty, pr-12_build). Preserve shared and
+          # untagged versions; the separator also keeps pr-123 safe from pr-12.
           versions=$(gh api --paginate "/orgs/${OWNER}/packages/container/${encoded}/versions" \
             | jq -r --arg base "${BASE_TAG}" '
                 .[]
                 | select(
                     (.metadata.container.tags // [])
-                    | any(
+                    | length > 0 and all(
                         . == $base
                         or (startswith($base) and (.[($base | length):] | test("^[-._]")))
                       )
@@ -95,7 +95,7 @@ jobs:
               ') || { echo "::error::Can't read versions of ghcr.io package '${PACKAGE}'."; exit 1; }
 
           if [[ -z "${versions}" ]]; then
-            echo "No versions tagged ${BASE_TAG}*"
+            echo "No versions tagged exclusively for ${BASE_TAG}; shared and untagged versions are preserved."
             exit 0
           fi
 
