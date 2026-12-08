@@ -64,6 +64,9 @@ The [README's combined example](../README.md#example-workflow-combined) shows th
   `BUILD_HOST`, `GO_VERSION`, and `BUILD_USER`; export the same names to use one config in CI
   and locally.
 - **Provenance comes for free.** Release builds attest the binaries and every published image.
+- **SBOMs ship with the release.** The workflows install syft, so a config's `sboms:` section
+  (see the example) attaches an SBOM per archive and package; `checksums.txt`, and so its
+  signature, covers them.
 - **Publishing to dnf/apt repositories is out of scope.** GoReleaser only attaches packages to the
   GitHub release; a separate central repo verifies, re-signs, and publishes them.
 

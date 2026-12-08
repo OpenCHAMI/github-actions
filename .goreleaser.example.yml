@@ -16,6 +16,7 @@
 # ---------------------------------  ------------------------------------------
 # Binaries                           builds
 # Bare-metal tarballs + checksums    archives, checksum
+# SBOMs for archives and packages   sboms
 # Multi-arch container images        dockers_v2
 # :pr-<N> images on PRs              dockers_v2.tags (uses {{ .Tag }})
 # rpm / deb packages (incl. quadlet) nfpms
@@ -124,6 +125,17 @@ archives:
 # Docs: https://goreleaser.com/customization/package/checksum/
 checksum:
   name_template: checksums.txt
+
+# SBOMs (SPDX JSON, via syft, which the workflows install), one per archive
+# and per package, attached to the release. GoReleaser lists them in
+# checksums.txt, so its signature covers them too.
+#
+# Docs: https://goreleaser.com/customization/sign/sbom/
+sboms:
+  - id: archives
+    artifacts: archive
+  - id: packages
+    artifacts: package
 
 # -------------------------------------------------------------------------
 # Container images
