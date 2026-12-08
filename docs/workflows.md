@@ -7,6 +7,19 @@ SPDX-License-Identifier: MIT
 
 Reusable workflows, called with `uses: OpenCHAMI/github-actions/.github/workflows/<name>.yml@<ref>` (see [Versioning & Usage](../README.md#versioning--usage)). For the GoReleaser config contract see [GoReleaser](goreleaser.md); for the signing flow and key model see [Signing releases](signing.md).
 
+## Scheduled runs
+
+Scans whose results depend on outside sources go stale between pushes. Add a `schedule:` trigger to their callers, next to `push` on the default branch; a scheduled run behaves like a default-branch push:
+
+| Workflow | What a schedule catches |
+|---|---|
+| `govulncheck` | newly disclosed vulnerabilities in the module's dependencies |
+| `lint-docs` | external links that broke |
+| `scorecard` | supply-chain score changes; keeps the dashboard current |
+| `lint-codegen-fabrica` | drift against a moving Fabrica branch, when `fabrica-ref` is a branch |
+
+The other lint and check workflows depend only on the commit, so a schedule adds nothing. A weekly cron is enough, e.g. `- cron: '0 6 * * 1'`.
+
 ## Building and releasing
 
 ### build-check-goreleaser
