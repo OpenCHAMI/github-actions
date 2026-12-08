@@ -92,18 +92,19 @@ nfpms:
 
 ## Air-gapped installs
 
-Sites without registry access need the image itself, not a reference to it. Set `airgap: true` and
-`airgap-maintainer` on `build-release-goreleaser`, and each release also gets an rpm and a deb per
-published image and platform (e.g. `foo-image-1.2.3-1.x86_64.rpm`, `foo-image_1.2.3-1_arm64.deb`).
-`airgap-images` limits it to some of the published images.
+Sites without registry access need the image itself, not a reference to it. Set `airgap: true`,
+`airgap-maintainer`, and `airgap-license` on `build-release-goreleaser`, and each release also gets
+an rpm and a deb per published image and platform (e.g. `foo-image-1.2.3-1.x86_64.rpm`,
+`foo-image_1.2.3-1_arm64.deb`). `airgap-images` limits it to some of the published images.
 
 Each package only carries the image: installing it runs `podman load`, which puts the image in
 root's podman storage tagged as released (`ghcr.io/openchami/foo:vX.Y.Z`); removing it removes the
 image (upgrades leave the old one). The workflow generates the packages, so there is no config to
-maintain: name, version, vendor, homepage, and license (from the repository's `LICENSE`) are filled
-in, and only the maintainer is set by the caller. GoReleaser can't build them itself, because it
-pushes images after it packages, so the workflow builds them from the pushed image, adds them to
-`checksums.txt` (so signing covers them), and attaches them to the draft release.
+maintain: name, version, vendor, and homepage are filled in, and only the maintainer and license
+are set by the caller. The license's `LICENSES/<id>.txt` (REUSE layout) is shipped as the rpm's
+`%license` file and the deb's `copyright` file. GoReleaser can't build these packages itself,
+because it pushes images after it packages, so the workflow builds them from the pushed image,
+adds them to `checksums.txt` (so signing covers them), and attaches them to the draft release.
 
 For the quadlet (or a drop-in) to run the loaded image without the registry:
 

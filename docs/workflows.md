@@ -72,6 +72,7 @@ jobs:
     #   dist-artifact-name: goreleaser-dist
     #   airgap: true                                    # packages carrying the images
     #   airgap-maintainer: Jane Doe <jdoe@openchami.org>
+    #   airgap-license: MIT
     #   airgap-images: ghcr.io/openchami/foo            # default: every published image
     #   nfpm-version: v2.49.0
 ```
