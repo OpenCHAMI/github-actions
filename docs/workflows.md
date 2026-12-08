@@ -366,6 +366,35 @@ jobs:
     #   runner: ubuntu-latest
 ```
 
+### codeql
+Runs CodeQL static analysis of the caller's own code, one job per language, and uploads the results to code scanning (category `/language:<lang>`). govulncheck and Trivy cover known CVEs in dependencies and images; CodeQL covers bugs in the code itself. Go is built with `go-build-command` (default `go build ./...`) using the version from `go.mod`; other languages need no build. Fork PRs are analyzed too, since code scanning accepts their read-only token.
+
+Turn off CodeQL default setup first (Settings > Advanced Security > CodeQL analysis > Switch to advanced): it blocks uploads from workflows like this one. To make CodeQL a required check, require it in a ruleset or branch protection.
+
+**Usage:**
+```yaml
+name: CodeQL
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '23 6 * * 1'  # weekly, for new queries
+
+jobs:
+  codeql:
+    uses: OpenCHAMI/github-actions/.github/workflows/codeql.yml@v4.0
+    permissions:
+      contents: read          # baseline for checkout
+      security-events: write  # upload results to code scanning
+    # Optional overrides:
+    # with:
+    #   languages: '["actions", "go", "python"]'  # default: ["actions", "go"]
+    #   go-build-command: make build
+    #   queries: security-extended
+    #   runner: ubuntu-24.04-arm
+```
+
 ### dependency-review
 PR gate that compares the dependency changes between the PR head and base against GitHub's vulnerability database. Fails the check when the PR introduces a dependency at or above `fail-on-severity` (default: `high`). Optionally enforces license policy and posts a summary comment on the PR (never on fork PRs, whose read-only token can't comment).
 
