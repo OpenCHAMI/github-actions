@@ -328,7 +328,9 @@ Runs the Go team's vulnerability scanner against the caller's module. Detects kn
 
 Findings go to code scanning (category `govulncheck`), with called vulnerabilities placed at their call site, so PRs that add or change such a call get an inline annotation.
 
-PR runs also list each called vulnerability in the job summary. On a public repository, PR summaries and annotations are public, and they cover every called finding in the module, including ones already on the default branch. Other runs (e.g. pushes to the default branch) write only a generic summary line and keep the details in code scanning, which needs write access to view.
+PR runs also scan the PR's base commit and fail on, and list in the job summary, only the called vulnerabilities the PR introduces: a vulnerable function, per advisory, that the base doesn't call (including one made reachable by a dependency change). Moving an existing call to another line isn't new. govulncheck reports one trace per vulnerable function, so a second call to a function the base already calls isn't told apart. If the base scan fails or used a different vulnerability database snapshot, a PR with any called vulnerability fails with a generic summary instead. Other runs (e.g. pushes to the default branch, schedules) fail on every called vulnerability, write only a generic summary line, and keep the details in code scanning, which needs write access to view.
+
+On a public repository, PR summaries and annotations are public. The SARIF upload still covers the whole module, but GitHub annotates only lines the PR changes.
 
 **Usage:**
 ```yaml
