@@ -39,6 +39,10 @@
 #   BUILD_HOST     runner hostname
 #   GO_VERSION     `go version` output, e.g. go1.26.7
 #   BUILD_USER     runner user
+#   IS_LATEST        "true" when the release tag is the highest stable vX.Y.Z
+#   IS_LATEST_MAJOR  "true" when it's the highest stable tag in its vX line
+#   IS_LATEST_MINOR  "true" when it's the highest stable tag in its vX.Y line
+#                    (all "false" on PR builds, build checks, prereleases)
 #
 # Mode behavior (set by the workflows, not this file):
 #   PR build      HEAD is tagged locally as `pr-<N>`, so {{ .Tag }} == "pr-<N>".
@@ -137,9 +141,11 @@ checksum:
 #   COPY $TARGETPLATFORM/foo /usr/bin/foo
 #   ENTRYPOINT ["/usr/bin/foo"]
 #
-# Tags that render empty are skipped, which keeps `latest` and the semver
-# shortcuts off PR builds. build-release-goreleaser attests every published
-# image by digest.
+# Tags that render empty are skipped. The floating tags (`latest` and the
+# semver shortcuts) move only when the release is the newest in its line, so
+# PR builds, prereleases, and backports (e.g. v1.2.5 after v1.3.0) never
+# move them. build-release-goreleaser attests every published image by
+# digest.
 #
 # Docs: https://goreleaser.com/customization/package/dockers_v2/
 dockers_v2:
@@ -150,9 +156,9 @@ dockers_v2:
       - ghcr.io/openchami/foo
     tags:
       - "{{ .Tag }}"                                   # vX.Y.Z or pr-N
-      - '{{ if ne .Env.IS_PR_BUILD "true" }}{{ .Major }}.{{ .Minor }}{{ end }}'
-      - '{{ if ne .Env.IS_PR_BUILD "true" }}{{ .Major }}{{ end }}'
-      - '{{ if ne .Env.IS_PR_BUILD "true" }}latest{{ end }}'
+      - '{{ if eq .Env.IS_LATEST_MINOR "true" }}{{ .Major }}.{{ .Minor }}{{ end }}'
+      - '{{ if eq .Env.IS_LATEST_MAJOR "true" }}{{ .Major }}{{ end }}'
+      - '{{ if eq .Env.IS_LATEST "true" }}latest{{ end }}'
     platforms:
       - linux/amd64
       - linux/arm64
