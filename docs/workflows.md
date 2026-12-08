@@ -40,6 +40,8 @@ Runs the caller's GoReleaser config in one of two modes, chosen from the trigger
 
 Outputs `version` and `images` (published images as a JSON array of `{name, digest}`, `[]` on fork PRs). Uploads the packages, archives, and checksums as an artifact for `validate-packages`.
 
+With `airgap`, a release also gets an rpm and a deb per published image and platform that carry the image, for air-gapped installs; see [Air-gapped installs](goreleaser.md#air-gapped-installs).
+
 **Usage:**
 ```yaml
 name: Release
@@ -68,6 +70,10 @@ jobs:
     #   attestation-subject-path: dist/**
     #   goreleaser-args: --timeout 60m
     #   dist-artifact-name: goreleaser-dist
+    #   airgap: true                                    # packages carrying the images
+    #   airgap-maintainer: Jane Doe <jdoe@openchami.org>
+    #   airgap-images: ghcr.io/openchami/foo            # default: every published image
+    #   nfpm-version: v2.49.0
 ```
 
 ### validate-packages
