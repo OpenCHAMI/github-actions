@@ -8,8 +8,7 @@ name: lint-docs
 #
 # - Pull requests that change docs: findings go to code scanning as SARIF
 #   (category lint-docs), so GitHub annotates the PR and closes each alert
-#   once a later commit fixes the link. Fork PRs can't upload, so they only
-#   get the job summary.
+#   once a later commit fixes the link. Fork PRs upload too.
 # - Default branch (push or schedule): one open issue with the
 #   report, created or updated each run, and closed once the links are fixed.
 #   The SARIF upload also runs, so PR alerts have a baseline to compare with.
@@ -159,11 +158,9 @@ jobs:
           echo "broken=$(jq 'any(.kind == "error")' "${RUNNER_TEMP}/findings.json")" >> "$GITHUB_OUTPUT"
 
       - name: Upload SARIF to GHAS
-        # Fork PRs get a read-only token, so the upload would fail.
-        if: >-
-          steps.mode.outputs.check == 'true'
-          && (github.event.pull_request.head.repo.full_name == github.repository
-              || github.event_name != 'pull_request')
+        # Fork PRs' read-only token can upload too (code scanning accepts PR
+        # analyses from forks).
+        if: ${{ steps.mode.outputs.check == 'true' }}
         uses: github/codeql-action/upload-sarif@2892aa5e19bbd11bc0cff5427e3b750a04d9e3c2 # v4.38.2
         with:
           sarif_file: ${{ runner.temp }}/lychee.sarif
