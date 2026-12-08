@@ -31,7 +31,7 @@ on:
         type: string
         default: ''
       files-mode:
-        description: 'add (fail if a release file already has the name) or replace (overwrite same-named release files)'
+        description: 'add (fail if a release file already has the name with different content) or replace (overwrite same-named release files)'
         required: false
         type: string
         default: 'add'
@@ -112,11 +112,41 @@ jobs:
             echo "::error::Several artifact files are named ${name}."
             failed=true
           done
-          if [[ "$FILES_MODE" == add ]]; then
-            existing=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name')
+          release=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json databaseId --jq .databaseId)
+          # The release's assets, one "<id> <name> <state> <digest>" line each.
+          assets() {
+            gh api --paginate "repos/${GITHUB_REPOSITORY}/releases/${release}/assets" \
+              --jq '.[] | "\(.id) \(.name) \(.state) \(.digest // "-")"'
+          }
+          # Files not yet attached with the same content. A file attached by an
+          # earlier attempt or run is done, so a rerun picks up where it failed.
+          pending() {
+            local f current
+            current=$(assets)
             for f in "${files[@]}"; do
+              awk -v name="${f##*/}" -v digest="sha256:$(sha256sum "$f" | cut -d' ' -f1)" \
+                '$2 == name && $3 == "uploaded" && $4 == digest { found = 1 } END { exit !found }' \
+                <<< "$current" || printf '%s\n' "$f"
+            done
+          }
+          # GitHub can fail an upload partway and leave a half-uploaded
+          # asset (state == "starter") that blocks its name. Delete ours.
+          clear_starters() {
+            local id name f
+            assets | awk '$3 == "starter" { print $1, $2 }' | while read -r id name; do
+              for f in "${files[@]}"; do
+                [[ "${f##*/}" == "$name" ]] || continue
+                echo "Deleting half-uploaded ${name}"
+                gh api --method DELETE --silent "repos/${GITHUB_REPOSITORY}/releases/assets/${id}"
+              done
+            done
+          }
+          if [[ "$FILES_MODE" == add ]]; then
+            existing=$(assets | awk '$3 == "uploaded" { print $2 }')
+            mapfile -t todo < <(pending)
+            for f in "${todo[@]}"; do
               if grep -qxF "${f##*/}" <<< "$existing"; then
-                echo "::error::Release ${TAG} already has ${f##*/}; use files-mode: replace to overwrite."
+                echo "::error::Release ${TAG} already has a different ${f##*/}; use files-mode: replace to overwrite."
                 failed=true
               fi
             done
@@ -124,5 +154,18 @@ jobs:
           [[ "$failed" == false ]] || exit 1
           clobber=()
           [[ "$FILES_MODE" == replace ]] && clobber=(--clobber)
-          gh release upload "$TAG" "${files[@]}" "${clobber[@]}" --repo "$GITHUB_REPOSITORY"
+          for attempt in 1 2 3; do
+            clear_starters
+            mapfile -t todo < <(pending)
+            (( ${#todo[@]} )) || break
+            (( attempt == 1 )) || sleep 10
+            gh release upload "$TAG" "${todo[@]}" "${clobber[@]}" --repo "$GITHUB_REPOSITORY" \
+              || echo "::warning::Upload attempt ${attempt} failed."
+          done
+          clear_starters
+          mapfile -t todo < <(pending)
+          if (( ${#todo[@]} )); then
+            echo "::error::Couldn't attach ${todo[*]##*/} after 3 attempts."
+            exit 1
+          fi
           printf 'Attached %s\n' "${files[@]##*/}"

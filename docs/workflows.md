@@ -124,7 +124,7 @@ jobs:
 ```
 
 ### release-modify
-Edits the draft GitHub Release for the triggering tag before `release-publish` makes it public: appends to or replaces its notes, and adds or replaces release files from an artifact. Fails unless the release is still a draft. `files-mode: add` fails if a release file already has the name; `replace` overwrites it.
+Edits the draft GitHub Release for the triggering tag before `release-publish` makes it public: appends to or replaces its notes, and adds or replaces release files from an artifact. Fails unless the release is still a draft. `files-mode: add` fails if a release file already has the name with different content; `replace` overwrites it. Files already attached with the same content are skipped, and half-uploaded files GitHub leaves behind after a failed upload are deleted and retried, so a plain rerun recovers.
 
 **Usage:**
 ```yaml
