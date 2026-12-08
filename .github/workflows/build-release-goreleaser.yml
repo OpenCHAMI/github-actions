@@ -201,6 +201,9 @@ jobs:
         uses: goreleaser/goreleaser-action@f06c13b6b1a9625abc9e6e439d9c05a8f2190e94 # v7.2.3
         env:
           GITHUB_TOKEN: ${{ github.token }}
+          # Build the triggering tag, not the highest tag on HEAD (a commit can
+          # carry several release tags).
+          GORELEASER_CURRENT_TAG: ${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.ref_name }}
           CGO_ENABLED: ${{ inputs.cgo-enabled }}
           GIT_STATE: ${{ steps.build-env.outputs.git-state }}
           BUILD_HOST: ${{ steps.build-env.outputs.build-host }}
