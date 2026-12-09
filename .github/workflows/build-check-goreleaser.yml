@@ -9,8 +9,8 @@ name: build-check-goreleaser
 # is safe for fork PRs. Use build-release-goreleaser to publish.
 #
 # Sets the same environment as build-release-goreleaser (GIT_STATE,
-# BUILD_HOST, GO_VERSION, BUILD_USER, IS_PR_BUILD=true) so
-# the same .goreleaser.yaml works in both.
+# BUILD_HOST, GO_VERSION, BUILD_USER, IS_PR_BUILD=true, IS_LATEST*=false)
+# so the same .goreleaser.yaml works in both.
 
 on:
   workflow_call:
@@ -105,6 +105,9 @@ jobs:
         env:
           CGO_ENABLED: ${{ inputs.cgo-enabled }}
           IS_PR_BUILD: 'true'
+          IS_LATEST: 'false'
+          IS_LATEST_MAJOR: 'false'
+          IS_LATEST_MINOR: 'false'
           GIT_STATE: ${{ steps.build-env.outputs.git-state }}
           BUILD_HOST: ${{ steps.build-env.outputs.build-host }}
           GO_VERSION: ${{ steps.build-env.outputs.go-version }}

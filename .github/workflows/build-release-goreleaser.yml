@@ -17,7 +17,8 @@ name: build-release-goreleaser
 #
 # Contract with the caller's .goreleaser.yaml: these environment variables
 # are always set (empty when unused), so templates can reference them:
-#   GIT_STATE, BUILD_HOST, GO_VERSION, BUILD_USER, IS_PR_BUILD
+#   GIT_STATE, BUILD_HOST, GO_VERSION, BUILD_USER, IS_PR_BUILD,
+#   IS_LATEST, IS_LATEST_MAJOR, IS_LATEST_MINOR
 # Packages aren't signed here; gpg-sign-artifacts signs checksums.txt, which
 # covers them.
 
@@ -150,6 +151,29 @@ jobs:
             echo "go-version=$(go version | awk '{print $3}')"
             echo "build-user=$(whoami)"
           } >> "$GITHUB_OUTPUT"
+      - name: Find floating tags
+        id: floating
+        if: ${{ env.IS_PR_BUILD == 'false' }}
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          # Whether this tag is the highest stable release overall, in its
+          # major line, and in its minor line. A prerelease or an older tag
+          # (e.g. a backport) moves none of the floating image tags.
+          latest=false latest_major=false latest_minor=false
+          if [[ "$TAG" =~ ^v([0-9]+)\.([0-9]+)\.[0-9]+$ ]]; then
+            major=${BASH_REMATCH[1]} minor=${BASH_REMATCH[2]}
+            stable=$(git tag -l 'v*' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$')
+            highest() { grep -E "^v$1" <<< "$stable" | sort -V | tail -n 1; }
+            [[ "$(highest '')" == "$TAG" ]] && latest=true
+            [[ "$(highest "${major}\.")" == "$TAG" ]] && latest_major=true
+            [[ "$(highest "${major}\.${minor}\.")" == "$TAG" ]] && latest_minor=true
+          fi
+          {
+            echo "latest=${latest}"
+            echo "latest-major=${latest_major}"
+            echo "latest-minor=${latest_minor}"
+          } | tee -a "$GITHUB_OUTPUT"
       - name: Create PR tag
         if: ${{ env.IS_PR_BUILD == 'true' }}
         env:
@@ -209,6 +233,9 @@ jobs:
           BUILD_HOST: ${{ steps.build-env.outputs.build-host }}
           GO_VERSION: ${{ steps.build-env.outputs.go-version }}
           BUILD_USER: ${{ steps.build-env.outputs.build-user }}
+          IS_LATEST: ${{ steps.floating.outputs.latest || 'false' }}
+          IS_LATEST_MAJOR: ${{ steps.floating.outputs.latest-major || 'false' }}
+          IS_LATEST_MINOR: ${{ steps.floating.outputs.latest-minor || 'false' }}
         with:
           distribution: goreleaser
           version: ${{ inputs.goreleaser-version }}
