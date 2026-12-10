@@ -16,7 +16,7 @@
 # ---------------------------------  ------------------------------------------
 # Binaries                           builds
 # Bare-metal tarballs + checksums    archives, checksum
-# SBOMs for archives and packages   sboms
+# SBOMs for archives and packages    sboms
 # Multi-arch container images        dockers_v2
 # :pr-<N> images on PRs              dockers_v2.tags (uses {{ .Tag }})
 # rpm / deb packages (incl. quadlet) nfpms
