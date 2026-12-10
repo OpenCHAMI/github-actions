@@ -121,12 +121,19 @@ jobs:
           # earlier attempt or run is done, so a rerun picks up where it failed.
           pending() {
             local f current
-            current=$(assets)
+            current=$(assets) || return
             for f in "${files[@]}"; do
               jq -e --arg name "${f##*/}" --arg digest "sha256:$(sha256sum "$f" | cut -d' ' -f1)" \
                 'any(.[]; .name == $name and .state == "uploaded" and .digest == $digest)' \
                 <<< "$current" > /dev/null || printf '%s\n' "$f"
             done
+          }
+          # Sets todo to the pending files; fails if the assets can't be listed.
+          read_pending() {
+            local out
+            out=$(pending) || { echo "::error::Couldn't list release ${TAG}'s assets."; exit 1; }
+            todo=()
+            [[ -z "$out" ]] || mapfile -t todo <<< "$out"
           }
           # GitHub can fail an upload partway and leave a half-uploaded
           # asset (state == "starter") that blocks its name. Delete ours.
@@ -141,7 +148,7 @@ jobs:
           }
           if [[ "$FILES_MODE" == add ]]; then
             current=$(assets)
-            mapfile -t todo < <(pending)
+            read_pending
             for f in "${todo[@]}"; do
               if jq -e --arg name "${f##*/}" 'any(.[]; .name == $name and .state == "uploaded")' \
                 <<< "$current" > /dev/null; then
@@ -155,14 +162,14 @@ jobs:
           [[ "$FILES_MODE" == replace ]] && clobber=(--clobber)
           for attempt in 1 2 3; do
             clear_starters
-            mapfile -t todo < <(pending)
+            read_pending
             (( ${#todo[@]} )) || break
             (( attempt == 1 )) || sleep 10
             gh release upload "$TAG" "${todo[@]}" "${clobber[@]}" --repo "$GITHUB_REPOSITORY" \
               || echo "::warning::Upload attempt ${attempt} failed."
           done
           clear_starters
-          mapfile -t todo < <(pending)
+          read_pending
           if (( ${#todo[@]} )); then
             echo "::error::Couldn't attach ${todo[*]##*/} after 3 attempts."
             exit 1
