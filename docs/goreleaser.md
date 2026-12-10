@@ -67,6 +67,9 @@ The [README's combined example](../README.md#example-workflow-combined) shows th
   release in their line (the `IS_LATEST*` variables), so a prerelease or a backport such as
   `v1.2.5` after `v1.3.0` pushes only its own `vX.Y.Z` tag.
 - **Provenance comes for free.** Release builds attest the binaries and every published image.
+- **SBOMs ship with the release.** The workflows install syft, so a config's `sboms:` section
+  (see the example) attaches an SBOM per archive and package; `checksums.txt`, and so its
+  signature, covers them.
 - **Publishing to dnf/apt repositories is out of scope.** GoReleaser only attaches packages to the
   GitHub release; a separate central repo verifies, re-signs, and publishes them.
 
