@@ -9,467 +9,128 @@ Reusable GitHub Actions for CI/CD.
 
 ## Structure
 
-- `actions/gpg-ephemeral-key`: **Deprecated** - use `actions/gpg-configure-release-keys` instead
-- `actions/gpg-configure-release-keys`: Generates and certifies a per-run ephemeral GPG key through the repo's release key chain
-- `actions/gpg-sign-rpm`: RPM signing with ephemeral keys
-- `actions/gpg-check-key-expiration`: Fails CI if a signing key is expired or expiring soon
-- `actions/gpg-verify-trust-chain`: Verifies the master/repo-cert/ephemeral trust chain and optionally checksigs RPMs
-- `.github/workflows/go-build-release.yml`: Reusable workflow for GoReleaser builds
-- `.github/workflows/docker-build-release.yml`: Reusable workflow for multi-arch container image builds
-- `.github/workflows/build-publish-container-goreleaser.yml`: Builds and publishes a container image via GoReleaser
-- `.github/workflows/build-rpm-quadlet.yml`: Builds a caller repo's podman quadlet RPM
-- `.github/workflows/gpg-sign-artifacts.yml`: Signs unsigned RPM artifacts with a per-run ephemeral key
-- `.github/workflows/validate-rpm-quadlet.yml`: Validates a signed quadlet RPM's installed file list
-- `.github/workflows/release-signed-artifacts.yml`: Publishes a GitHub Release with signed RPMs and public keys
-- `.github/workflows/publish-release.yml`: Publishes the draft GitHub Release for a tag
-- `.github/workflows/lint-workflows.yml`: Reusable workflow that lints workflow files (actionlint + zizmor)
-- `.github/workflows/lint-go.yml`: Reusable workflow that runs golangci-lint and checks go.mod/go.sum are tidy
-- `.github/workflows/test-go.yml`: Reusable workflow that runs Go unit tests
-- `.github/workflows/coverage-go.yml`: Reusable workflow that reports Go coverage and uploads it to Coveralls
-- `.github/workflows/reuse.yml`: Reusable workflow that checks REUSE copyright/licensing compliance
-- `.github/workflows/govulncheck.yml`: Reusable workflow that scans Go modules for known CVEs
-- `.github/workflows/dependency-review.yml`: Reusable workflow that gates PRs introducing CVE-flagged deps
-- `.github/workflows/trivy-image-scan.yml`: Reusable workflow that scans built container images for CVEs
-- `.github/workflows/scorecard.yml`: Reusable workflow that runs the OpenSSF Scorecard supply-chain analysis
-- `.github/workflows/pr-registry-cleanup.yml`: Deletes the GHCR container images a PR published, once it closes
+- [`actions/discover-ghcr-images`](docs/actions.md#discover-ghcr-images): Finds and verifies a repo's GHCR image names (`images` input, GoReleaser config, or repo name)
+- [`actions/gpg-verify-trust-chain`](docs/actions.md#gpg-verify-trust-chain): Verifies the root/repo/release key trust chain and the release key's file signatures
+- [`.github/workflows/gpg-sign-artifacts.yml`](docs/workflows.md#gpg-sign-artifacts): Signs release files (e.g. `checksums.txt`) with a per-run release key certified through the key chain
+- [`.github/workflows/release-modify.yml`](docs/workflows.md#release-modify): Edits a draft GitHub Release: appends or replaces notes, adds or replaces files
+- [`.github/workflows/release-publish.yml`](docs/workflows.md#release-publish): Publishes the draft GitHub Release for a tag
+- [`.github/workflows/lint-ci.yml`](docs/workflows.md#lint-ci): Reusable workflow that lints workflow files (actionlint + zizmor)
+- [`.github/workflows/lint-go.yml`](docs/workflows.md#lint-go): Reusable workflow that runs golangci-lint and checks go.mod/go.sum are tidy
+- [`.github/workflows/test-unit-go.yml`](docs/workflows.md#test-unit-go): Reusable workflow that runs Go unit tests, optionally reporting coverage to Coveralls
+- [`.github/workflows/reuse.yml`](docs/workflows.md#reuse): Reusable workflow that checks REUSE copyright/licensing compliance
+- [`.github/workflows/govulncheck.yml`](docs/workflows.md#govulncheck): Reusable workflow that scans Go modules for known CVEs (govulncheck), reporting findings to code scanning
+- [`.github/workflows/codeql.yml`](docs/workflows.md#codeql): Reusable workflow that runs CodeQL static analysis of the repo's own code, reporting findings to code scanning
+- [`.github/workflows/dependency-review.yml`](docs/workflows.md#dependency-review): Reusable workflow that gates PRs introducing CVE-flagged deps
+- [`.github/workflows/trivy-image-scan.yml`](docs/workflows.md#trivy-image-scan): Reusable workflow that scans built container images for CVEs
+- [`.github/workflows/scorecard.yml`](docs/workflows.md#scorecard): Reusable workflow that runs the OpenSSF Scorecard supply-chain analysis
+- [`.github/workflows/pr-registry-cleanup.yml`](docs/workflows.md#pr-registry-cleanup): Deletes the GHCR container images a PR published, once it closes
+- [`.github/workflows/build-check-goreleaser.yml`](docs/workflows.md#build-check-goreleaser): Reusable workflow that builds everything in a GoReleaser config (snapshot) without publishing
+- [`.github/workflows/build-release-goreleaser.yml`](docs/workflows.md#build-release-goreleaser): Reusable workflow that publishes `pr-<N>` images for PRs, or a full GoReleaser release for tags
+- [`.github/workflows/validate-packages.yml`](docs/workflows.md#validate-packages): Reusable workflow that validates rpm/deb packages (file list, install, lint)
+- [`.github/workflows/stale.yml`](docs/workflows.md#stale): Reusable workflow that marks and closes inactive issues and PRs (org-default policy)
+- [`.github/workflows/lint-codegen-fabrica.yml`](docs/workflows.md#lint-codegen-fabrica): Reusable workflow that fails when a Fabrica project's committed generated code is out of date
+- [`.github/workflows/lint-renovate.yml`](docs/workflows.md#lint-renovate): Reusable workflow that validates the caller's Renovate config
+- [`.github/workflows/lint-docs.yml`](docs/workflows.md#lint-docs): Reusable workflow that checks docs for broken links (lychee), reporting on PRs and in an issue
+
+### Workflow naming
+
+`0-local-*` workflows are this repo's own CI, not reusable workflows. The `0`
+just sorts them to the top.
+
+## Documentation
+
+- [Workflows](docs/workflows.md): every reusable workflow's behavior, inputs, and usage
+- [Actions](docs/actions.md): the composite actions
+- [GoReleaser](docs/goreleaser.md): how the GoReleaser workflows use your `.goreleaser.yaml`
+- [Signing releases](docs/signing.md): the keys, the signing flow, and verifying a release
+- [Distribution](docs/distribution.md): how signed packages reach dnf/apt repositories (planned)
+
+> [!WARNING]
+> **TODO:** the central signing repo doesn't have a name yet. The docs call it `todo-signing-repo`;
+> replace that placeholder (in `docs/signing.md` and `docs/distribution.md`) once the repo exists.
+
+## GoReleaser
+
+OpenCHAMI is a Go org, so builds, packages, images, and releases standardize on [GoReleaser](https://goreleaser.com): one `.goreleaser.yaml` per repo drives every build and release workflow here. See [GoReleaser](docs/goreleaser.md) and the annotated [`.goreleaser.example.yml`](.goreleaser.example.yml).
 
 ## Versioning & Usage
 
-Use major version tags for stability:
+Pin a release tag:
 
 ```yaml
 # For actions
-- uses: OpenCHAMI/github-actions/actions/gpg-configure-release-keys@v3.8
-- uses: OpenCHAMI/github-actions/actions/gpg-sign-rpm@v3.8
+- uses: OpenCHAMI/github-actions/actions/discover-ghcr-images@v4.0
 
 # For reusable workflows
 jobs:
   release:
-    uses: OpenCHAMI/github-actions/.github/workflows/go-build-release.yml@v3.8
+    uses: OpenCHAMI/github-actions/.github/workflows/build-release-goreleaser.yml@v4.0
 ```
 
-Pin a commit SHA internally for maximum supply-chain safety if desired.
+Pin a commit SHA instead for maximum supply-chain safety if desired.
 
-## Workflows
-
-### go-build-release (Reusable Workflow)
-Standardized GoReleaser workflow for building and releasing Go applications with:
-- Multi-architecture builds (linux/amd64, linux/arm64)
-- Flexible pre-build setup steps
-- Wraps `goreleaser-action` action with all .gorelease.yaml configurations
-- Container image builds and publishing
-- Binary and container attestation/signing
-- Snapshot builds on pull requests
-
-**Usage:**
-```yaml
-name: GoReleaser
-run-name: GoReleaser ${{ startsWith(github.ref, 'refs/tags/v') && 'Release' || 'Snapshot' }}
-
-on:
-  workflow_dispatch:
-  pull_request:
-  push:
-    tags:
-      - v*
-
-jobs:
-  goreleaser:
-    name: GoReleaser ${{ startsWith(github.ref, 'refs/tags/v') && 'Release' || 'Snapshot' }}
-    uses: OpenCHAMI/github-actions/.github/workflows/go-build-release.yml@v3.8
-    with:
-      pre-build-commands: |
-        go install github.com/swaggo/swag/cmd/swag@latest
-      attestation-binary-path: "dist/cloud-init*"
-      registry-name: ghcr.io/openchami/cloud-init
-
-```
-
-See the [workflow](.github/workflows/go-build-release.yml) for additional input parameters.
-
-### lint-workflows (Reusable Workflow)
-Lints the caller repo's GitHub Actions workflow files.
-
-- **actionlint** - syntax validation, shellcheck on `run:` steps, deprecated-action checks.
-- **zizmor** - security-focused static analysis (script injection, excessive permissions, unpinned third-party actions). Uploads SARIF findings to the caller's GitHub Advanced Security tab.
-
-**Usage:**
-```yaml
-name: Lint Workflows
-on:
-  pull_request:
-  push:
-    branches: [main]
-
-jobs:
-  lint:
-    uses: OpenCHAMI/github-actions/.github/workflows/lint-workflows.yml@v3.8
-```
-
-### lint-go (Reusable Workflow)
-Lints the caller's Go module. Runs `golangci-lint`, and separately verifies `go.mod`/`go.sum` are tidy by running the tidy command and failing on a dirty diff. Uses Go `stable` unless the caller sets `go_version` or `go_version_file`. `golangci-lint` tracks `latest` unless pinned.
-
-**Usage:**
-```yaml
-name: Lint
-on:
-  pull_request:
-  push:
-    branches: [main]
-
-jobs:
-  lint:
-    uses: OpenCHAMI/github-actions/.github/workflows/lint-go.yml@v3.9
-    # Optional overrides:
-    # with:
-    #   golangci-lint-version: v2.13.2
-    #   go_version_file: go.mod
-    #   tidy-command: make mod
-```
-
-### test-go (Reusable Workflow)
-Runs the caller's Go unit tests. Fetches tags so tests asserting on `git describe` version metadata behave as they do locally.
-
-**Usage:**
-```yaml
-name: Test
-on:
-  pull_request:
-  push:
-    branches: [main]
-
-jobs:
-  test:
-    uses: OpenCHAMI/github-actions/.github/workflows/test-go.yml@v3.9
-    # Optional overrides:
-    # with:
-    #   go_version_file: go.mod
-    #   test-command: make test
-```
-
-### coverage-go (Reusable Workflow)
-Produces a Go coverage profile, writes the total to the job summary, and uploads the profile to Coveralls using the automatically-provided `GITHUB_TOKEN`. The caller repo must be enrolled in Coveralls.
-
-**Usage:**
-```yaml
-name: Coverage
-on:
-  pull_request:
-  push:
-    branches: [main]
-
-jobs:
-  coverage:
-    uses: OpenCHAMI/github-actions/.github/workflows/coverage-go.yml@v3.9
-    # Optional overrides:
-    # with:
-    #   go_version_file: go.mod
-    #   coverage-command: make coverage
-```
-
-### reuse (Reusable Workflow)
-Runs the [`reuse`](https://reuse.software) tool over the caller repo via `pipx` to check REUSE compliance: every file carries a copyright notice and an SPDX license identifier, and every referenced license is present under `LICENSES/`. Pins `reuse` 6.2.0.
-
-**Usage:**
-```yaml
-name: REUSE
-on:
-  pull_request:
-  push:
-    branches: [main]
-
-jobs:
-  reuse:
-    uses: OpenCHAMI/github-actions/.github/workflows/reuse.yml@v3.9
-```
-
-### govulncheck (Reusable Workflow)
-Runs the Go team's vulnerability scanner against the caller's module. Detects known CVEs in the import graph (direct and transitive). Reads the Go version from the caller's `go.mod` by default.
-
-**Usage:**
-```yaml
-name: govulncheck
-on:
-  pull_request:
-  push:
-    branches: [main]
-  schedule:
-    - cron: '0 6 * * 1'  # weekly catch-up for newly-disclosed CVEs
-
-jobs:
-  govulncheck:
-    uses: OpenCHAMI/github-actions/.github/workflows/govulncheck.yml@v3.8
-```
-
-### dependency-review (Reusable Workflow)
-PR gate that compares the dependency changes between the PR head and base against GitHub's vulnerability database. Fails the check when the PR introduces a dependency at or above `fail-on-severity` (default: `high`). Optionally enforces license policy and posts a summary comment on the PR.
-
-**Usage:**
-```yaml
-name: Dependency Review
-on:
-  pull_request:
-
-jobs:
-  dependency-review:
-    uses: OpenCHAMI/github-actions/.github/workflows/dependency-review.yml@v3.8
-    # Optional overrides:
-    # with:
-    #   fail-on-severity: moderate
-    #   deny-licenses: GPL-3.0,AGPL-3.0
-```
-
-### trivy-image-scan (Reusable Workflow)
-Scans an already-pushed container image with Trivy and uploads SARIF findings to GitHub Advanced Security. Designed to chain after `docker-build-release` with a digest-pinned image reference.
-
-**Usage:**
-```yaml
-jobs:
-  build:
-    uses: OpenCHAMI/github-actions/.github/workflows/docker-build-release.yml@v3.8
-    with:
-      registry-name: ghcr.io/openchami/foo
-
-  scan:
-    needs: build
-    uses: OpenCHAMI/github-actions/.github/workflows/trivy-image-scan.yml@v3.8
-    with:
-      image-ref: ghcr.io/openchami/foo:${{ github.sha }}
-```
-
-### scorecard (Reusable Workflow)
-Runs the OpenSSF Scorecard supply-chain analysis and uploads SARIF findings to GitHub Advanced Security. Outside of `pull_request` runs it also publishes to the public OpenSSF dashboard, which is what backs the Scorecard badge. Trigger it on the default branch, on PRs, and on a schedule — running it on other branches scores an incomplete tree.
-
-**Usage:**
-```yaml
-name: Scorecard
-on:
-  branch_protection_rule:
-  pull_request:
-  push:
-    branches: [main]
-  schedule:
-    - cron: '39 5 * * 1'
-
-permissions:
-  contents: read
-  security-events: write
-  id-token: write
-
-jobs:
-  scorecard:
-    uses: OpenCHAMI/github-actions/.github/workflows/scorecard.yml@v3.9
-```
-
-### build-publish-container-goreleaser (Reusable Workflow)
-Builds and publishes a container image via GoReleaser, with multi-arch builds, build provenance attestation, and PR snapshot support. Release builds (`is_pr_build: false`) pass GitHub's auto-generated release notes for the pushed tag to GoReleaser via `--release-notes`.
-
-Optional `build_deps` is a space-separated list of apt packages installed before the build, for cases such as CGO cross-compilation that need a toolchain not present on the runner.
-
-**Usage:**
-```yaml
-jobs:
-  build:
-    uses: OpenCHAMI/github-actions/.github/workflows/build-publish-container-goreleaser.yml@v3.8
-    with:
-      registry_subject_name: ghcr.io/openchami/foo
-      release_draft: false
-      cgo_enabled: 1
-      build_deps: gcc-aarch64-linux-gnu libc6-dev-arm64-cross
-```
-
-### build-rpm-quadlet (Reusable Workflow)
-Builds the caller repo's podman quadlet RPM and uploads it as an unsigned artifact for downstream signing.
-
-**Usage:**
-```yaml
-jobs:
-  build:
-    uses: OpenCHAMI/github-actions/.github/workflows/build-rpm-quadlet.yml@v3.8
-```
-
-### gpg-sign-artifacts (Reusable Workflow)
-Signs unsigned RPM artifacts with a per-run ephemeral key certified through the repo's release key chain, verifies the chain, and uploads the signed RPMs and public keys. Intended as the common entry point for signing all release artifact types (RPMs today; other formats later).
-
-**Usage:**
-```yaml
-jobs:
-  sign:
-    uses: OpenCHAMI/github-actions/.github/workflows/gpg-sign-artifacts.yml@v3.8
-    secrets: inherit
-```
-
-### validate-rpm-quadlet (Reusable Workflow)
-Validates a signed quadlet RPM's installed file list against the set of files the caller expects it to ship.
-
-**Usage:**
-```yaml
-jobs:
-  validate:
-    uses: OpenCHAMI/github-actions/.github/workflows/validate-rpm-quadlet.yml@v3.8
-    with:
-      rpms: |
-        - name: foo-*.rpm
-          files:
-            - /etc/containers/systemd/foo.container
-```
-
-### release-signed-artifacts (Reusable Workflow)
-Publishes a GitHub Release for a tag, attaching signed RPMs and public keys, with trust-chain verification instructions in the release body.
-
-**Usage:**
-```yaml
-jobs:
-  release:
-    uses: OpenCHAMI/github-actions/.github/workflows/release-signed-artifacts.yml@v3.8
-    with:
-      release_draft: false
-```
-
-### publish-release (Reusable Workflow)
-Publishes the draft GitHub Release for a tag, for pipelines that set `release_draft: true` upstream so the release only appears once every artifact is attached.
-
-**Usage:**
-```yaml
-jobs:
-  publish:
-    needs: release
-    uses: OpenCHAMI/github-actions/.github/workflows/publish-release.yml@v3.8
-```
-
-### pr-registry-cleanup (Reusable Workflow)
-Deletes the GHCR container image versions a pull request published, once that pull request closes. Matches the PR's base tag and any separated qualifier (`pr-12`, `pr-12-amd64`, `pr-12-dirty-abc123`).
-
-**Usage:**
-```yaml
-name: Cleanup
-on:
-  pull_request:
-    types: [closed]
-
-jobs:
-  cleanup:
-    uses: OpenCHAMI/github-actions/.github/workflows/pr-registry-cleanup.yml@v3.8
-    permissions:
-      packages: write
-```
-
-## Actions
-
-### gpg-ephemeral-key (Deprecated - use gpg-configure-release-keys)
-Generates a short-lived RSA key and signs it with a repo-scoped subkey. See the [action README](actions/gpg-ephemeral-key/README.md).
-
-### gpg-configure-release-keys
-Generates a per-run ephemeral GPG key, certified through the repo's release key chain (master certifies a repo cert key, which certifies the ephemeral key). See the [action README](actions/gpg-configure-release-keys/README.md).
-
-### gpg-sign-rpm
-Signs an RPM using a provided GPG fingerprint (works with the ephemeral key output from `gpg-configure-release-keys`) and exposes signature verification output. See the [action README](actions/gpg-sign-rpm/README.md).
-
-### gpg-check-key-expiration
-Fails CI if the provided signing key is expired or expiring within a threshold. See the [action README](actions/gpg-check-key-expiration/README.md).
-
-### gpg-verify-trust-chain
-Verifies the master/repo-cert/ephemeral trust chain and optionally checksigs RPMs. See the [action README](actions/gpg-verify-trust-chain/README.md).
-
-## Security Model
-
-Trust chain: `Ephemeral Key <- Repo Cert Key <- Offline Master Key`.
-
-Design principles:
-- Ephemeral keys reduce exposure window.
-- Repo cert keys are easily revocable & rotated.
-- Isolated `GNUPGHOME` avoids polluting runner defaults.
-- GNUPGHOME cleanup is the calling workflow's responsibility, not optional.
-
-Key expiration limits future signing only; existing signatures remain valid if the trust chain remains intact.
+Workflows with a `runner` input run on `ubuntu-slim` by default, which has 1 CPU and a 15-minute job limit; set `runner: ubuntu-latest` for longer jobs.
 
 ## Example Workflow (Combined)
 
-Adapted from metadata-service's PR build workflow, chaining container build, RPM build, signing, and validation:
+A release pipeline on `v*` tags: build, validate and sign in parallel, attach the signatures, then publish (see [Signing releases](docs/signing.md)):
 
 ```yaml
-name: Build each PR for testing and validation
+name: Release
 on:
-    pull_request:
-        branches:
-            - main
-        types: [opened, synchronize, reopened, edited]
-    workflow_dispatch:
-      inputs:
-        pr_number:
-          description: 'PR Number to build (optional, for manual PR builds)'
-          required: false
-          type: string
+  push:
+    tags: ['v*']
 
-permissions: write-all # Necessary for the generate-build-provenance action with containers
+permissions:
+  contents: read   # baseline; jobs that need more request it below
+
 jobs:
+  release:
+    uses: OpenCHAMI/github-actions/.github/workflows/build-release-goreleaser.yml@v4.0
+    permissions:
+      contents: write
+      packages: write
+      id-token: write
+      attestations: write
 
-  config:
-    runs-on: ubuntu-latest
-    outputs:
-      rpm-unsigned: ${{ steps.names.outputs.rpm-unsigned }}
-      rpm-signed:   ${{ steps.names.outputs.rpm-signed }}
-      keys-public:  ${{ steps.names.outputs.keys-public }}
-    steps:
-      - id: names
-        run: |
-          {
-            echo "rpm-unsigned=rpms-unsigned"
-            echo "rpm-signed=rpms-signed"
-            echo "keys-public=public-keys"
-          } >> "$GITHUB_OUTPUT"
-
-  build:
-    uses: OpenCHAMI/github-actions/.github/workflows/build-publish-container-goreleaser.yml@v3.8
-    secrets: inherit
+  validate:
+    needs: release
+    uses: OpenCHAMI/github-actions/.github/workflows/validate-packages.yml@v4.0
     with:
-      cgo_enabled: 0
-      registry_subject_name: ghcr.io/openchami/metadata-service
-      is_pr_build: true
-      pr_number: ${{ inputs.pr_number || github.event.pull_request.number || 0 }}
-
-  rpmbuild:
-    needs: [config, build]
-    uses: OpenCHAMI/github-actions/.github/workflows/build-rpm-quadlet.yml@v3.8
-    secrets: inherit
-    with:
-      artifact-name-unsigned-rpms: ${{ needs.config.outputs.rpm-unsigned }}
-
-  rpmsign:
-    needs: [config, rpmbuild]
-    uses: OpenCHAMI/github-actions/.github/workflows/gpg-sign-artifacts.yml@v3.8
-    secrets: inherit
-    with:
-      artifact-name-unsigned-rpms: ${{ needs.config.outputs.rpm-unsigned }}
-      artifact-name-signed-rpms:   ${{ needs.config.outputs.rpm-signed }}
-      artifact-name-public-keys:   ${{ needs.config.outputs.keys-public }}
-
-  rpmvalidate:
-    needs: [config, rpmsign]
-    uses: OpenCHAMI/github-actions/.github/workflows/validate-rpm-quadlet.yml@v3.8
-    secrets: inherit
-    with:
-      artifact-name-signed-rpms:   ${{ needs.config.outputs.rpm-signed }}
-      rpms: |
-        - name: metadata-service-*.rpm
+      packages: |
+        - name: foo*
           files:
-            - /usr/share/containers/systemd/metadata-data.volume
-            - /usr/share/containers/systemd/metadata-service.container
-            - /usr/share/licenses/metadata-service
-            - /usr/share/licenses/metadata-service/MIT.txt
+            - /usr/bin/foo
+
+  sign:
+    needs: release
+    uses: OpenCHAMI/github-actions/.github/workflows/gpg-sign-artifacts.yml@v4.0
+    secrets:
+      repo-cert-key: ${{ secrets.GPG_REPO_CERT_KEY_B64 }}
+      master-public-key: ${{ secrets.MASTER_PUBLIC_ASC }}
+      master-fingerprint: ${{ secrets.MASTER_FPR }}
+
+  release-modify:
+    needs: sign
+    uses: OpenCHAMI/github-actions/.github/workflows/release-modify.yml@v4.0
+    permissions:
+      contents: write
+    with:
+      notes: ${{ needs.sign.outputs.release-notes }}
+      files-artifact-name: release-signatures
+
+  publish:
+    needs: [validate, release-modify]
+    uses: OpenCHAMI/github-actions/.github/workflows/release-publish.yml@v4.0
+    permissions:
+      contents: write
 ```
 
 ## Continuous Integration
 
-- Workflow files are linted via `lint-workflows.yml` (actionlint + zizmor).
-- RPM/quadlet output is validated via `validate-rpm-quadlet.yml`.
-- TODO: matrix test invoking each action directly.
-
-## Rotation & Revocation
-
-Repo cert key and master key rotation/revocation procedures live in
-[gpg-signing-manager](https://github.com/OpenCHAMI/gpg-signing-manager). Tag
-a new release here if this repo's actions or workflows change as a result.
+- Workflow files are linted via `0-local-ci.yml`, which calls `lint-ci.yml` (actionlint + zizmor).
+- Packages built by the GoReleaser workflows are validated via `validate-packages.yml`.
+- Real testing happens in [OpenCHAMI/github-actions-testbed](https://github.com/OpenCHAMI/github-actions-testbed), which calls these workflows and actions the way a service repo would. It's also the reference caller: new projects should copy from it.
 
 ## Contributing
 
