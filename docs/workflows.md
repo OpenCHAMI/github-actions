@@ -7,6 +7,19 @@ SPDX-License-Identifier: MIT
 
 Reusable workflows, called with `uses: OpenCHAMI/github-actions/.github/workflows/<name>.yml@<ref>` (see [Versioning & Usage](../README.md#versioning--usage)). For the GoReleaser config contract see [GoReleaser](goreleaser.md); for the signing flow and key model see [Signing releases](signing.md).
 
+## Scheduled runs
+
+Scans whose results depend on outside sources go stale between pushes. Add a `schedule:` trigger to their callers, next to `push` on the default branch; a scheduled run behaves like a default-branch push:
+
+| Workflow | What a schedule catches |
+|---|---|
+| `govulncheck` | newly disclosed vulnerabilities in the module's dependencies |
+| `lint-docs` | external links that broke |
+| `scorecard` | supply-chain score changes; keeps the dashboard current |
+| `lint-codegen-fabrica` | drift against a moving Fabrica branch, when `fabrica-ref` is a branch |
+
+The other lint and check workflows depend only on the commit, so a schedule adds nothing. A weekly cron is enough, e.g. `- cron: '0 6 * * 1'`.
+
 ## Building and releasing
 
 ### build-check-goreleaser
@@ -245,7 +258,7 @@ jobs:
 ### lint-docs
 Checks the caller's docs for broken links with [lychee](https://github.com/lycheeverse/lychee). It reports broken links rather than failing:
 
-- **Pull requests** that change docs (`.md`, `.html`, `.rst`): findings go to code scanning (category `lint-docs`), so the PR is annotated like `lint-ci`'s zizmor findings, and each alert closes once a later commit fixes the link. Broken links fail the code scanning check, timeouts only warn. PRs that change no docs skip the check. Fork PRs can't upload, so they only get the job summary. Private repos need GitHub Code Security for the upload; public repos need no setup.
+- **Pull requests** that change docs (`.md`, `.html`, `.rst`): findings go to code scanning (category `lint-docs`), so the PR is annotated like `lint-ci`'s zizmor findings, and each alert closes once a later commit fixes the link. Broken links fail the code scanning check, timeouts only warn. PRs that change no docs skip the check. Fork PRs upload too. Private repos need GitHub Code Security for the upload; public repos need no setup.
 - **Default branch** (push or schedule; other triggers fail): keeps one open issue (`issue-title`) with the report, created or updated on each run and closed once the links are fixed. Timeouts alone don't open it.
 
 Checks every `.md`, `.html`, and `.rst` file (lychee-action's defaults). Configure lychee with a [`lychee.toml`](https://lychee.cli.rs/guides/config/) at the repository root, e.g. `exclude_path` to skip files; see [Excluding links](https://lychee.cli.rs/recipes/excluding-links/) for `.lycheeignore`. The job fails only when lychee itself errors. A schedule catches external links that break between pushes.
@@ -355,8 +368,37 @@ jobs:
     #   runner: ubuntu-latest
 ```
 
+### codeql
+Runs CodeQL static analysis of the caller's own code, one job per language, and uploads the results to code scanning (category `/language:<lang>`). govulncheck and Trivy cover known CVEs in dependencies and images; CodeQL covers bugs in the code itself. Go is built with `go-build-command` (default `go build ./...`) using the version from `go.mod`; other languages need no build. Fork PRs are analyzed too, since code scanning accepts their read-only token.
+
+Turn off CodeQL default setup first (Settings > Advanced Security > CodeQL analysis > Switch to advanced): it blocks uploads from workflows like this one. To make CodeQL a required check, require it in a ruleset or branch protection.
+
+**Usage:**
+```yaml
+name: CodeQL
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '23 6 * * 1'  # weekly, for new queries
+
+jobs:
+  codeql:
+    uses: OpenCHAMI/github-actions/.github/workflows/codeql.yml@v4.0
+    permissions:
+      contents: read          # baseline for checkout
+      security-events: write  # upload results to code scanning
+    # Optional overrides:
+    # with:
+    #   languages: '["actions", "go", "python"]'  # default: ["actions", "go"]
+    #   go-build-command: make build
+    #   queries: security-extended
+    #   runner: ubuntu-24.04-arm
+```
+
 ### dependency-review
-PR gate that compares the dependency changes between the PR head and base against GitHub's vulnerability database. Fails the check when the PR introduces a dependency at or above `fail-on-severity` (default: `high`). Optionally enforces license policy and posts a summary comment on the PR.
+PR gate that compares the dependency changes between the PR head and base against GitHub's vulnerability database. Fails the check when the PR introduces a dependency at or above `fail-on-severity` (default: `high`). Optionally enforces license policy and posts a summary comment on the PR (never on fork PRs, whose read-only token can't comment).
 
 **Usage:**
 ```yaml

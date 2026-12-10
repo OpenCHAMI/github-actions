@@ -61,9 +61,15 @@ The [README's combined example](../README.md#example-workflow-combined) shows th
 - **No Go module cache on release builds.** Published artifacts must not come from a cache that a
   PR could have poisoned.
 - **A fixed environment contract.** The workflows always set `IS_PR_BUILD`, `GIT_STATE`,
-  `BUILD_HOST`, `GO_VERSION`, and `BUILD_USER`; export the same names to use one config in CI
-  and locally.
+  `BUILD_HOST`, `GO_VERSION`, `BUILD_USER`, `IS_LATEST`, `IS_LATEST_MAJOR`, and
+  `IS_LATEST_MINOR`; export the same names to use one config in CI and locally.
+- **Floating image tags only move forward.** `latest`, `X`, and `X.Y` follow the highest stable
+  release in their line (the `IS_LATEST*` variables), so a prerelease or a backport such as
+  `v1.2.5` after `v1.3.0` pushes only its own `vX.Y.Z` tag.
 - **Provenance comes for free.** Release builds attest the binaries and every published image.
+- **SBOMs ship with the release.** The workflows install syft, so a config's `sboms:` section
+  (see the example) attaches an SBOM per archive and package; `checksums.txt`, and so its
+  signature, covers them.
 - **Publishing to dnf/apt repositories is out of scope.** GoReleaser only attaches packages to the
   GitHub release; a separate central repo verifies, re-signs, and publishes them.
 

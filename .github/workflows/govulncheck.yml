@@ -9,11 +9,10 @@ name: govulncheck
 #
 # Findings go to code scanning as SARIF (category govulncheck), with called
 # vulnerabilities placed at their call site, so GitHub annotates PRs that add
-# or change such a call. Fork PRs can't upload, so they only get the job
-# summary. Job summaries are public: PR runs compare against a scan of the base
-# commit and list (and fail on) only findings the PR introduces; other runs
-# (e.g. the default branch) fail on every called vulnerability and leave the
-# details to code scanning.
+# or change such a call, fork PRs included. Job summaries are public: PR runs
+# compare against a scan of the base commit and list (and fail on) only
+# findings the PR introduces; other runs (e.g. the default branch) fail on
+# every called vulnerability and leave the details to code scanning.
 #
 # Pair with the actionlint/zizmor lint workflow for a "static security
 # baseline" wave; pair with dependency-review for PR-time gating.
@@ -192,10 +191,8 @@ jobs:
           echo "fail=$(jq .fail result.json)" >> "$GITHUB_OUTPUT"
 
       - name: Upload SARIF to GHAS
-        # Fork PRs get a read-only token, so the upload would fail.
-        if: >-
-          github.event.pull_request.head.repo.full_name == github.repository
-          || github.event_name != 'pull_request'
+        # Fork PRs' read-only token can upload too (code scanning accepts PR
+        # analyses from forks).
         uses: github/codeql-action/upload-sarif@2892aa5e19bbd11bc0cff5427e3b750a04d9e3c2 # v4.38.2
         with:
           sarif_file: govulncheck.sarif

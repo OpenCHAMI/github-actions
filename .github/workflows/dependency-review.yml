@@ -51,4 +51,5 @@ jobs:
           fail-on-severity: ${{ inputs.fail-on-severity }}
           allow-licenses: ${{ inputs.allow-licenses }}
           deny-licenses: ${{ inputs.deny-licenses }}
-          comment-summary-in-pr: ${{ inputs.comment-summary-in-pr }}
+          # Fork PRs get a read-only token, which can't comment.
+          comment-summary-in-pr: ${{ github.event.pull_request.head.repo.full_name == github.repository && inputs.comment-summary-in-pr || 'never' }}
