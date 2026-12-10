@@ -107,16 +107,15 @@ jobs:
           (( ${#files[@]} )) || { echo "::error::The artifact has no files."; exit 1; }
           # Release files are flat: report every name clash before failing.
           failed=false
-          dupes=$(printf '%s\n' "${files[@]##*/}" | sort | uniq -d)
-          for name in $dupes; do
+          mapfile -t dupes < <(printf '%s\n' "${files[@]##*/}" | sort | uniq -d)
+          for name in "${dupes[@]}"; do
             echo "::error::Several artifact files are named ${name}."
             failed=true
           done
           release=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json databaseId --jq .databaseId)
-          # The release's assets, one "<id> <name> <state> <digest>" line each.
+          # The release's assets as one JSON array (all pages).
           assets() {
-            gh api --paginate "repos/${GITHUB_REPOSITORY}/releases/${release}/assets" \
-              --jq '.[] | "\(.id) \(.name) \(.state) \(.digest // "-")"'
+            gh api --paginate "repos/${GITHUB_REPOSITORY}/releases/${release}/assets" | jq -s 'add // []'
           }
           # Files not yet attached with the same content. A file attached by an
           # earlier attempt or run is done, so a rerun picks up where it failed.
@@ -124,28 +123,28 @@ jobs:
             local f current
             current=$(assets)
             for f in "${files[@]}"; do
-              awk -v name="${f##*/}" -v digest="sha256:$(sha256sum "$f" | cut -d' ' -f1)" \
-                '$2 == name && $3 == "uploaded" && $4 == digest { found = 1 } END { exit !found }' \
-                <<< "$current" || printf '%s\n' "$f"
+              jq -e --arg name "${f##*/}" --arg digest "sha256:$(sha256sum "$f" | cut -d' ' -f1)" \
+                'any(.[]; .name == $name and .state == "uploaded" and .digest == $digest)' \
+                <<< "$current" > /dev/null || printf '%s\n' "$f"
             done
           }
           # GitHub can fail an upload partway and leave a half-uploaded
           # asset (state == "starter") that blocks its name. Delete ours.
           clear_starters() {
-            local id name f
-            assets | awk '$3 == "starter" { print $1, $2 }' | while read -r id name; do
-              for f in "${files[@]}"; do
-                [[ "${f##*/}" == "$name" ]] || continue
+            local id name
+            assets | jq -r '.[] | select(.state == "starter" and (.name | IN($ARGS.positional[])))
+                | "\(.id)\t\(.name)"' --args "${files[@]##*/}" \
+              | while IFS=$'\t' read -r id name; do
                 echo "Deleting half-uploaded ${name}"
                 gh api --method DELETE --silent "repos/${GITHUB_REPOSITORY}/releases/assets/${id}"
               done
-            done
           }
           if [[ "$FILES_MODE" == add ]]; then
-            existing=$(assets | awk '$3 == "uploaded" { print $2 }')
+            current=$(assets)
             mapfile -t todo < <(pending)
             for f in "${todo[@]}"; do
-              if grep -qxF "${f##*/}" <<< "$existing"; then
+              if jq -e --arg name "${f##*/}" 'any(.[]; .name == $name and .state == "uploaded")' \
+                <<< "$current" > /dev/null; then
                 echo "::error::Release ${TAG} already has a different ${f##*/}; use files-mode: replace to overwrite."
                 failed=true
               fi
