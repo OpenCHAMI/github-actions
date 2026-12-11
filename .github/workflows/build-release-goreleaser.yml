@@ -14,6 +14,8 @@ name: build-release-goreleaser
 # - Release (`v*` tag push): semver images, unsigned packages, a
 #   GitHub release (draft by default) with GitHub-generated notes, and build
 #   provenance attestations for the binaries and every published image.
+#   With `airgap`, also an rpm and a deb per image and platform that carry
+#   the released image, for air-gapped installs.
 #
 # Contract with the caller's .goreleaser.yaml: these environment variables
 # are always set (empty when unused), so templates can reference them:
@@ -74,6 +76,32 @@ on:
         required: false
         type: string
         default: 'goreleaser-dist'
+      airgap:
+        description: 'Also attach an rpm and a deb per published image and platform that carry the image, for air-gapped installs'
+        required: false
+        type: boolean
+        default: false
+      airgap-images:
+        description: 'Images to package with airgap, whitespace-separated (e.g. ghcr.io/openchami/foo; default: every published image)'
+        required: false
+        type: string
+        default: ''
+      airgap-maintainer:
+        description: 'Maintainer of the airgap packages, e.g. "Jane Doe <jdoe@openchami.org>" (required with airgap)'
+        required: false
+        type: string
+        default: ''
+      airgap-license:
+        description: 'SPDX license of the airgap packages, e.g. MIT (required with airgap); LICENSES/<id>.txt is shipped in them'
+        required: false
+        type: string
+        default: ''
+      nfpm-version:
+        description: 'nfpm version for airgap'
+        required: false
+        type: string
+        # renovate: datasource=github-releases depName=goreleaser/nfpm
+        default: 'v2.49.0'
     outputs:
       version:
         description: 'Version GoReleaser built'
@@ -153,6 +181,26 @@ jobs:
             echo "go-version=$(go version | awk '{print $3}')"
             echo "build-user=$(whoami)"
           } >> "$GITHUB_OUTPUT"
+      # Before GoReleaser, so bad settings fail before the release exists.
+      - name: Check air-gap settings
+        if: ${{ env.IS_PR_BUILD == 'false' && inputs.airgap }}
+        env:
+          MAINTAINER: ${{ inputs.airgap-maintainer }}
+          LICENSE: ${{ inputs.airgap-license }}
+        run: |
+          failed=false
+          if [[ -z "$MAINTAINER" ]]; then
+            echo '::error::airgap needs airgap-maintainer, e.g. "Jane Doe <jdoe@openchami.org>".'
+            failed=true
+          fi
+          if [[ -z "$LICENSE" ]]; then
+            echo '::error::airgap needs airgap-license, e.g. MIT.'
+            failed=true
+          elif [[ ! -f "LICENSES/${LICENSE}.txt" ]]; then
+            echo "::error::airgap-license ${LICENSE}: no LICENSES/${LICENSE}.txt to ship in the packages."
+            failed=true
+          fi
+          [[ "$failed" == false ]] || exit 1
       - name: Find floating tags
         id: floating
         if: ${{ env.IS_PR_BUILD == 'false' }}
@@ -261,6 +309,104 @@ jobs:
             echo "images=${images:-[]}"
           } >> "$GITHUB_OUTPUT"
           echo "version=${version} images=${images:-[]}"
+      # GoReleaser pushes images after it packages, so packages that carry an
+      # image are built here, from the pushed image.
+      - name: Install nfpm
+        if: ${{ env.IS_PR_BUILD == 'false' && inputs.airgap }}
+        env:
+          NFPM_VERSION: ${{ inputs.nfpm-version }}
+          GOTOOLCHAIN: auto   # nfpm may need a newer Go than the caller's
+        run: go install "github.com/goreleaser/nfpm/v2/cmd/nfpm@${NFPM_VERSION}"
+      - name: Package images for air-gapped installs
+        if: ${{ env.IS_PR_BUILD == 'false' && inputs.airgap }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          AIRGAP_IMAGES: ${{ inputs.airgap-images }}
+          MAINTAINER: ${{ inputs.airgap-maintainer }}
+          LICENSE: ${{ inputs.airgap-license }}
+          HOMEPAGE: ${{ github.server_url }}/${{ github.repository }}
+          IMAGES: ${{ steps.metadata.outputs.images }}
+          VERSION: ${{ steps.metadata.outputs.version }}
+        run: |
+          set -euo pipefail
+          published=$(jq -r '.[].name' <<< "$IMAGES" | sort -u)
+          names=$published
+          if [[ -n "${AIRGAP_IMAGES//[[:space:]]/}" ]]; then
+            names=$(tr -s '[:space:]' '\n' <<< "$AIRGAP_IMAGES" | sed '/^$/d' | sort -u)
+            missing=$(comm -23 <(echo "$names") <(echo "$published"))
+            if [[ -n "$missing" ]]; then
+              echo "::error::airgap-images not published by this build: ${missing//$'\n'/, }"
+              exit 1
+            fi
+          fi
+          [[ -n "$names" ]] || { echo "::error::airgap: this build published no images."; exit 1; }
+          # Package and archive names: the image path after the registry and
+          # owner, / -> - (ghcr.io/openchami/control/foo -> control-foo).
+          base_of() { local p=${1#*/}; p=${p#*/}; printf '%s\n' "${p//\//-}"; }
+          dups=$(for name in $names; do base_of "$name"; done | sort | uniq -d)
+          [[ -z "$dups" ]] || { echo "::error::airgap: several images map to: ${dups//$'\n'/, }"; exit 1; }
+          dir="/usr/share/${GITHUB_REPOSITORY_OWNER,,}"
+          mkdir -p .airgap
+          packages=()
+          for name in $names; do
+            digest=$(jq -r --arg name "$name" '[.[] | select(.name == $name)][0].digest' <<< "$IMAGES")
+            ref="${name}@${digest}" image="${name}:${TAG}" base=$(base_of "$name")
+            # The package only loads the image into root's podman storage on
+            # install, and removes it on erase (rpm: 0; deb: remove, purge),
+            # not on upgrade.
+            printf '#!/bin/sh\nset -e\npodman load --input %s\n' "${dir}/images/${base}.tar" > .airgap/postinstall.sh
+            # shellcheck disable=SC2016 # $1 is the package script's argument
+            printf '#!/bin/sh\ncase "$1" in 0|remove|purge) podman rmi %s || true ;; esac\n' "$image" > .airgap/preremove.sh
+            # One rpm and one deb per platform, copied by its manifest digest
+            # (platforms can carry a variant, e.g. amd64 v3); skip attestation
+            # manifests (unknown/unknown). arm keeps its variant as nfpm's arch
+            # (arm/v7 -> arm7); deb maps arm6 and arm7 both to armhf, so the
+            # duplicate check stays on the bare architecture.
+            platforms=$(skopeo inspect --raw "docker://${ref}" \
+              | jq -r '.manifests[]? | select(.platform.os == "linux") | .platform.architecture as $a
+                  | "\($a) \($a)\(if $a == "arm" then .platform.variant // error("\(.digest): arm without a variant")
+                      | ltrimstr("v") else "" end) \(.digest)"')
+            [[ -n "$platforms" ]] || { echo "::error::${ref} isn't a multi-platform image."; exit 1; }
+            dups=$(cut -d' ' -f1 <<< "$platforms" | sort | uniq -d)
+            [[ -z "$dups" ]] || { echo "::error::${ref} has several variants of: ${dups//$'\n'/, }"; exit 1; }
+            while read -r _ arch platform; do
+              # Named like the released image, so `podman load` tags it as such.
+              rm -f .airgap/image.tar
+              skopeo copy --quiet "docker://${name}@${platform}" "oci-archive:.airgap/image.tar:${image}"
+              # nfpm config (JSON is YAML).
+              jq -n --arg name "${base}-image" --arg arch "$arch" --arg version "$VERSION" \
+                --arg maintainer "$MAINTAINER" --arg vendor "$GITHUB_REPOSITORY_OWNER" \
+                --arg homepage "$HOMEPAGE" --arg license "$LICENSE" --arg dir "$dir" --arg base "$base" \
+                --arg description "Container image ${image}, loaded into podman storage for air-gapped installs." '
+                {name: $name, arch: $arch, version: $version, release: "1", maintainer: $maintainer,
+                 vendor: $vendor, homepage: $homepage, license: $license, description: $description,
+                 depends: ["podman"],
+                 contents: [{dst: $dir, type: "dir"}, {dst: "\($dir)/images", type: "dir"},
+                            {src: ".airgap/image.tar", dst: "\($dir)/images/\($base).tar"},
+                            # The license text: %license for rpm, the copyright file for deb.
+                            {dst: "/usr/share/licenses/\($name)", type: "dir", packager: "rpm"},
+                            {src: "LICENSES/\($license).txt", dst: "/usr/share/licenses/\($name)/\($license).txt",
+                             type: "license", packager: "rpm"},
+                            {src: "LICENSES/\($license).txt", dst: "/usr/share/doc/\($name)/copyright", packager: "deb"}],
+                 scripts: {postinstall: ".airgap/postinstall.sh", preremove: ".airgap/preremove.sh"},
+                 rpm: {compression: "zstd"}, deb: {compression: "none"}}' > .airgap/nfpm.yaml
+              for packager in rpm deb; do
+                out=$(nfpm package --config .airgap/nfpm.yaml --packager "$packager" --target dist/)
+                file=$(sed -n 's/^created package: //p' <<< "$out")
+                # GitHub turns `~` (prerelease versions) into `.` in release file names.
+                if [[ "$file" == *"~"* ]]; then
+                  mv "$file" "${file//\~/.}"
+                  file=${file//\~/.}
+                fi
+                packages+=("$file")
+              done
+            done <<< "$platforms"
+          done
+          # checksums.txt covers every release file; gpg-sign-artifacts signs it.
+          (cd dist && sha256sum "${packages[@]##*/}" >> checksums.txt)
+          gh release upload "$TAG" "${packages[@]}" dist/checksums.txt --clobber --repo "$GITHUB_REPOSITORY"
+          printf 'Packaged %s\n' "${packages[@]##*/}"
       - name: Attest binaries
         if: ${{ env.IS_PR_BUILD == 'false' && env.SKIP_PUBLISH == 'false' }}
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
