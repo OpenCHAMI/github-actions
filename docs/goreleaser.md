@@ -101,7 +101,9 @@ nfpms:
 Sites without registry access need the image itself, not a reference to it. Set `airgap: true`,
 `airgap-maintainer`, and `airgap-license` on `build-release-goreleaser`, and each release also gets
 an rpm and a deb per published image and platform (e.g. `foo-image-1.2.3-1.x86_64.rpm`,
-`foo-image_1.2.3-1_arm64.deb`). `airgap-images` limits it to some of the published images.
+`foo-image_1.2.3-1_arm64.deb`). `airgap-images` limits it to some of the published images. Images
+must be multi-platform (an image index, even with one platform); a single-platform image fails the
+release.
 
 Each package only carries the image: installing it runs `podman load`, which puts the image in
 root's podman storage tagged as released (`ghcr.io/openchami/foo:vX.Y.Z`); removing it removes the
