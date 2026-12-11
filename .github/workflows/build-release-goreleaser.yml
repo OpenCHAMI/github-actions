@@ -355,13 +355,17 @@ jobs:
             printf '#!/bin/sh\ncase "$1" in 0|remove|purge) podman rmi %s || true ;; esac\n' "$image" > .airgap/preremove.sh
             # One rpm and one deb per platform, copied by its manifest digest
             # (platforms can carry a variant, e.g. amd64 v3); skip attestation
-            # manifests (unknown/unknown).
+            # manifests (unknown/unknown). arm keeps its variant as nfpm's arch
+            # (arm/v7 -> arm7); deb maps arm6 and arm7 both to armhf, so the
+            # duplicate check stays on the bare architecture.
             platforms=$(skopeo inspect --raw "docker://${ref}" \
-              | jq -r '.manifests[]? | select(.platform.os == "linux") | "\(.platform.architecture) \(.digest)"')
+              | jq -r '.manifests[]? | select(.platform.os == "linux") | .platform.architecture as $a
+                  | "\($a) \($a)\(if $a == "arm" then .platform.variant // error("\(.digest): arm without a variant")
+                      | ltrimstr("v") else "" end) \(.digest)"')
             [[ -n "$platforms" ]] || { echo "::error::${ref} isn't a multi-platform image."; exit 1; }
             dups=$(cut -d' ' -f1 <<< "$platforms" | sort | uniq -d)
             [[ -z "$dups" ]] || { echo "::error::${ref} has several variants of: ${dups//$'\n'/, }"; exit 1; }
-            while read -r arch platform; do
+            while read -r _ arch platform; do
               # Named like the released image, so `podman load` tags it as such.
               rm -f .airgap/image.tar
               skopeo copy --quiet "docker://${name}@${platform}" "oci-archive:.airgap/image.tar:${image}"
