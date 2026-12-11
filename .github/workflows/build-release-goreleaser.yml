@@ -341,12 +341,17 @@ jobs:
             fi
           fi
           [[ -n "$names" ]] || { echo "::error::airgap: this build published no images."; exit 1; }
+          # Package and archive names: the image path after the registry and
+          # owner, / -> - (ghcr.io/openchami/control/foo -> control-foo).
+          base_of() { local p=${1#*/}; p=${p#*/}; printf '%s\n' "${p//\//-}"; }
+          dups=$(for name in $names; do base_of "$name"; done | sort | uniq -d)
+          [[ -z "$dups" ]] || { echo "::error::airgap: several images map to: ${dups//$'\n'/, }"; exit 1; }
           dir="/usr/share/${GITHUB_REPOSITORY_OWNER,,}"
           mkdir -p .airgap
           packages=()
           for name in $names; do
             digest=$(jq -r --arg name "$name" '[.[] | select(.name == $name)][0].digest' <<< "$IMAGES")
-            ref="${name}@${digest}" image="${name}:${TAG}" base=${name##*/}
+            ref="${name}@${digest}" image="${name}:${TAG}" base=$(base_of "$name")
             # The package only loads the image into root's podman storage on
             # install, and removes it on erase (rpm: 0; deb: remove, purge),
             # not on upgrade.
