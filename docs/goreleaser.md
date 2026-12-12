@@ -96,6 +96,40 @@ nfpms:
   workflow.
 - The workflows still install a Go toolchain; it's unused, just a few seconds of setup.
 
+## Air-gapped installs
+
+Sites without registry access need the image itself, not a reference to it. Set `airgap: true`,
+`airgap-maintainer`, and `airgap-license` on `build-release-goreleaser`, and each release also gets
+an rpm and a deb per published image and platform (e.g. `foo-image-1.2.3-1.x86_64.rpm`,
+`foo-image_1.2.3-1_arm64.deb`). `airgap-images` limits it to some of the published images. Images
+must be multi-platform (an image index, even with one platform); a single-platform image fails the
+release.
+
+Each package only carries the image: installing it runs `podman load`, which puts the image in
+root's podman storage tagged as released (`ghcr.io/openchami/foo:vX.Y.Z`); removing it removes the
+image (upgrades leave the old one). The workflow generates the packages, so there is no config to
+maintain: name, version, vendor, and homepage are filled in, and only the maintainer and license
+are set by the caller. The license's `LICENSES/<id>.txt` (REUSE layout) is shipped as the rpm's
+`%license` file and the deb's `copyright` file. GoReleaser can't build these packages itself,
+because it pushes images after it packages, so the workflow builds them from the pushed image,
+adds them to `checksums.txt` (so signing covers them), and attaches them to the draft release.
+
+For the quadlet (or a drop-in) to run the loaded image without the registry:
+
+- **Pin the released tag**, e.g. `Image=ghcr.io/openchami/foo:vX.Y.Z`. Only that tag is loaded, so
+  a floating tag (`latest`, `1`, `1.2`) misses and podman tries to pull.
+- **Leave `Pull=` unset** (podman's default, `missing`). `always` or `newer` contact the registry.
+- **Rootful by default.** Rootless podman has its own storage and doesn't see the loaded image. A
+  rootless user can load the same archive into theirs:
+  `podman load --input /usr/share/openchami/images/foo.tar`.
+
+This covers podman's defaults: the quadlet looks in local storage first, then any configured
+registries, and the package puts the image in local storage. Sites with their own mirror can use
+the package instead as a provenance-checked way to bring the image across the air gap, then push it
+to the mirror (e.g. `skopeo copy oci-archive:/usr/share/openchami/images/foo.tar
+docker://mirror.example/openchami/foo:vX.Y.Z`) and point podman at it. That push and the mirror
+configuration differ per site, so they are left to the site's admins.
+
 ## Caveats
 
 - **One package per format per nfpm entry.** Packages for several distro releases (e.g. per-EL
