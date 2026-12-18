@@ -7,6 +7,8 @@ SPDX-License-Identifier: MIT
 
 Reusable workflows, called with `uses: OpenCHAMI/github-actions/.github/workflows/<name>.yml@<ref>` (see [Versioning & Usage](../README.md#versioning--usage)). For the GoReleaser config contract see [GoReleaser](goreleaser.md); for the signing flow and key model see [Signing releases](signing.md).
 
+Use the documented triggers for each workflow. Manual dispatch is unsupported.
+
 ## Scheduled runs
 
 Scans whose results depend on outside sources go stale between pushes. Add a `schedule:` trigger to their callers, next to `push` on the default branch; a scheduled run behaves like a default-branch push:
@@ -86,7 +88,7 @@ jobs:
 ### validate-packages
 Validates the rpm/deb packages from either build workflow's artifact, one job per package, in a matching container (`rockylinux:9` for `.rpm`, `debian:13` for `.deb`):
 
-- **File list**: must match `files` exactly. rpm lists include every owned directory; deb lists contain regular files and symlinks only, since dpkg owns parent directories implicitly.
+- **File list** must match `files` plus the applicable `rpm-files` or `deb-files` entries exactly. For both formats, list files and symlinks and omit directories.
 - **Install**: `dnf install` / `apt-get install` of the package, which resolves dependencies and runs scriptlets; every expected path must exist afterward (catches dangling symlinks).
 - **Lint**: rpmlint / lintian, report-only.
 
@@ -221,7 +223,6 @@ name: Lint Codegen
 on:
   pull_request:
     branches: [main]
-  workflow_dispatch:
 
 jobs:
   lint-codegen:
@@ -506,7 +507,6 @@ name: Stale
 on:
   schedule:
     - cron: '23 3 * * *'  # daily at 03:23 UTC
-  workflow_dispatch:
 
 jobs:
   stale:

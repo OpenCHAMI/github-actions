@@ -197,8 +197,8 @@ dockers_v2:
 # host. Set the dist suffix yourself (e.g. "1.el9").
 #
 # List every file AND directory the package creates (`type: dir`), so rpm
-# owns them and removes them on erase. validate-packages compares the exact
-# file list: rpm lists include owned directories, deb lists only files.
+# owns them and removes them on erase. List files and symlinks in the
+# validate-packages inputs. The comparison excludes directories in both formats.
 #
 # nfpm content types (`type:`): config, config|noreplace, dir, license, doc,
 # ghost, symlink.
