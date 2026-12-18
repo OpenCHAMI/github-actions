@@ -17,9 +17,10 @@ Reusable GitHub Actions for CI/CD.
 - `.github/workflows/go-build-release.yml`: Reusable workflow for GoReleaser builds
 - `.github/workflows/docker-build-release.yml`: Reusable workflow for multi-arch container image builds
 - `.github/workflows/build-publish-container-goreleaser.yml`: Builds and publishes a container image via GoReleaser
+- `.github/workflows/build-check-goreleaser.yml`: Builds binaries and container snapshots for read-only PR validation
 - `.github/workflows/build-rpm-quadlet.yml`: Builds a caller repo's podman quadlet RPM
 - `.github/workflows/gpg-sign-artifacts.yml`: Signs unsigned RPM artifacts with a per-run ephemeral key
-- `.github/workflows/validate-rpm-quadlet.yml`: Validates a signed quadlet RPM's installed file list
+- `.github/workflows/validate-rpm-quadlet.yml`: Validates a signed or unsigned quadlet RPM's installed file list
 - `.github/workflows/release-signed-artifacts.yml`: Publishes a GitHub Release with signed RPMs and public keys
 - `.github/workflows/publish-release.yml`: Publishes the draft GitHub Release for a tag
 - `.github/workflows/lint-workflows.yml`: Reusable workflow that lints workflow files (actionlint + zizmor)
@@ -51,6 +52,18 @@ jobs:
 Pin a commit SHA internally for maximum supply-chain safety if desired.
 
 ## Workflows
+
+### build-check-goreleaser (Reusable Workflow)
+
+Call this workflow from a `pull_request` build with `contents: read`. It
+uses the caller's GoReleaser configuration and Go toolchain, builds each
+configured container platform locally in snapshot mode, and uploads any
+generated package, archive, and checksum files to the Actions run. Registry authentication,
+publishing, and signing belong in the release workflow.
+
+For unsigned Quadlet RPM validation, pass the same artifact name to the
+RPM build's `artifact-name-unsigned-rpms` input and the validator's
+`artifact-name-rpms` input.
 
 ### go-build-release (Reusable Workflow)
 Standardized GoReleaser workflow for building and releasing Go applications with:
